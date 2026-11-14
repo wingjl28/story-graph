@@ -45,6 +45,7 @@ export default function NodePanel({
       </div>
 
       <div className="panel-body">
+        {nodeData.schedule && <div><div className="panel-section-label">Relative schedule</div><div className="panel-section-value">Day {nodeData.schedule.start} → Day {nodeData.schedule.start + nodeData.schedule.duration} · {nodeData.schedule.duration === 0 ? 'Milestone' : `${nodeData.schedule.duration} days`}</div></div>}
         {nodeData.date && (
           <div>
             <div className="panel-section-label">Date</div>

@@ -177,6 +177,7 @@ class Node(Base):
         "metadata", JSONB, nullable=False, server_default="'{}'::jsonb"
     )
     date: Mapped[str | None] = mapped_column(Text, nullable=True)
+    schedule: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[object] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False, server_default=func.now()
     )
@@ -188,6 +189,32 @@ class Node(Base):
 
 
 # ── Node ↔ Tag ─────────────────────────────────────────────────────────────
+
+class Layer(Base):
+    __tablename__ = "layers"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    story_graph_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("story_graphs.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(Text)
+    color: Mapped[str] = mapped_column(Text, default="#38bdf8")
+    type_ids: Mapped[list] = mapped_column(JSONB, default=list)
+    node_ids: Mapped[list] = mapped_column(JSONB, default=list)
+    excluded_node_ids: Mapped[list] = mapped_column(JSONB, default=list)
+
+
+class Feedback(Base):
+    __tablename__ = "feedback"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    story_graph_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("story_graphs.id", ondelete="CASCADE"), index=True)
+    author_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str] = mapped_column(Text)
+    details: Mapped[str] = mapped_column(Text, default="")
+    area: Mapped[str] = mapped_column(Text, default="Graph")
+    status: Mapped[str] = mapped_column(Text, default="open")
+    resolution: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[list] = mapped_column(JSONB, default=list)
+    created_at: Mapped[object] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now())
+
 
 class NodeTag(Base):
     __tablename__ = "node_tags"

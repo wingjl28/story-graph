@@ -8,35 +8,11 @@ stand-in objects for StoryGraph and StoryCollaborator.
 import pytest
 from fastapi import HTTPException
 
-# ── Import only the pure-logic symbols we test ────────────────────────────────
-# auth.py imports db_models and sqlalchemy at module level but only touches the
-# DB at *call* time through the session argument we supply.  We import ROLE_ORDER
-# and assert_story_access after patching the module-level db_models names so the
-# import itself does not attempt any DB connection.
-import sys
-import types
-
-# ---------------------------------------------------------------------------
-# Stub out heavy dependencies that auth.py imports at module-level so the
-# import completes without psycopg / real SQLAlchemy engine.
-# ---------------------------------------------------------------------------
-
-def _make_stub_module(name):
-    mod = types.ModuleType(name)
-    sys.modules[name] = mod
-    return mod
-
-
-# backend package shims
-_backend_pkg = types.ModuleType("backend")
-sys.modules.setdefault("backend", _backend_pkg)
-
-# backend.database — only get_session is referenced (as a Depends default)
-_db_mod = _make_stub_module("backend.database")
-_db_mod.get_session = lambda: None  # type: ignore[attr-defined]
-
-# backend.db_models — we only need importable names; real objects replaced below
-_dbm = _make_stub_module("backend.db_models")
+# Use real mapped query targets, with a fake session (no DB connection).
+# Plain classes cannot be passed to SQLAlchemy select(), and replacing
+# sys.modules here used to contaminate the rest of the test suite.
+from backend.auth import ROLE_ORDER, assert_story_access
+from backend.db_models import StoryGraph
 
 
 class _FakeStoryGraph:
@@ -52,28 +28,6 @@ class _FakeStoryCollaborator:
         self.story_graph_id = story_graph_id
         self.user_id = user_id
         self.role = role
-
-
-# Attach to the stub db_models module so auth.py's `from .db_models import …`
-# resolves to our fakes.
-_dbm.StoryGraph = _FakeStoryGraph          # type: ignore[attr-defined]
-_dbm.StoryCollaborator = _FakeStoryCollaborator  # type: ignore[attr-defined]
-_dbm.PendingInvite = object                # type: ignore[attr-defined]
-_dbm.User = object                         # type: ignore[attr-defined]
-
-# Now import auth — it will resolve .database and .db_models from sys.modules
-import importlib
-import backend.auth as _auth_raw  # noqa: E402  (may already be cached)
-
-# Re-import fresh so our stubs are active
-if "backend.auth" in sys.modules:
-    # Reload to pick up the stubbed db_models
-    auth_module = importlib.reload(sys.modules["backend.auth"])
-else:
-    auth_module = importlib.import_module("backend.auth")
-
-ROLE_ORDER = auth_module.ROLE_ORDER
-assert_story_access = auth_module.assert_story_access
 
 
 # ---------------------------------------------------------------------------
@@ -118,7 +72,7 @@ class FakeSession:
 
     # SQLAlchemy-compatible surface
     def get(self, model, pk):
-        if model is _FakeStoryGraph:
+        if model is StoryGraph:
             return self._stories.get(pk)
         return None
 

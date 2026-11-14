@@ -64,6 +64,7 @@ def get_graph(
                 "description": n.description,
                 "metadata": n.meta,  # ORM attr is meta; JSON key is metadata
                 "date": n.date,
+                "schedule": n.schedule,
                 "graph_id": n.story_graph_id,  # HTTP key stays graph_id
                 "is_date_type": bool(nt.is_date_type),
                 "tags": _parse_tags(session, n.id),

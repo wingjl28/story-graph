@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any, List
 from datetime import datetime
 
@@ -77,7 +77,13 @@ class NodeType(BaseModel):
     created_at: datetime
 
 
+class RelativeSchedule(BaseModel):
+    start: float = Field(default=0, ge=-1000000, le=1000000, allow_inf_nan=False)
+    duration: float = Field(default=1, ge=0, le=1000000, allow_inf_nan=False)
+
+
 class NodeCreate(BaseModel):
+    schedule: Optional[RelativeSchedule] = None
     name: str
     type_id: int
     graph_id: int = 1  # HTTP param; maps to story_graph_id in DB
@@ -88,6 +94,7 @@ class NodeCreate(BaseModel):
 
 
 class NodeUpdate(BaseModel):
+    schedule: Optional[RelativeSchedule] = None
     name: Optional[str] = None
     type_id: Optional[int] = None
     description: Optional[str] = None
@@ -97,6 +104,7 @@ class NodeUpdate(BaseModel):
 
 
 class Node(BaseModel):
+    schedule: Optional[RelativeSchedule] = None
     id: int
     name: str
     type_id: int

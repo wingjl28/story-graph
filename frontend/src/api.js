@@ -31,7 +31,7 @@ async function req(url, options = {}) {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({ detail: res.statusText }))
-    throw new Error(body.detail || 'Request failed')
+    throw new Error(Array.isArray(body.detail) ? body.detail.map(e => e.msg).join('; ') : body.detail || 'Request failed')
   }
   return res.json()
 }
@@ -43,6 +43,16 @@ const patch = (url, data) => req(url, { method: 'PATCH', body: JSON.stringify(da
 const del = (url) => req(url, { method: 'DELETE' })
 
 export const api = {
+  getLayers: (sid) => get(`/workflows/${sid}/layers`),
+  createLayer: (sid, data) => post(`/workflows/${sid}/layers`, data),
+  updateLayer: (sid, id, data) => put(`/workflows/${sid}/layers/${id}`, data),
+  deleteLayer: (sid, id) => del(`/workflows/${sid}/layers/${id}`),
+  getFeedback: (sid) => get(`/workflows/${sid}/feedback`),
+  createFeedback: (sid, data) => post(`/workflows/${sid}/feedback`, data),
+  updateFeedback: (sid, id, data) => put(`/workflows/${sid}/feedback/${id}`, data),
+  addFeedbackNote: (sid, id, body) => post(`/workflows/${sid}/feedback/${id}/notes`, { body }),
+  assistantStatus: (sid) => get(`/assistant/${sid}/status`),
+  askAssistant: (sid, data) => post(`/assistant/${sid}/chat`, data),
   // Node Types
   getNodeTypes: (graphId) => graphId != null ? get(`/node-types?graph_id=${graphId}`) : get('/node-types'),
   createNodeType: (data) => post('/node-types', data),

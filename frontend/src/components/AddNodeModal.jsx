@@ -24,6 +24,9 @@ export default function AddNodeModal({
   )
   const [description, setDescription] = useState(initialData?.description || '')
   const [date, setDate] = useState(initialData?.date || '')
+  const [scheduled, setScheduled] = useState(!!initialData?.schedule)
+  const [relativeStart, setRelativeStart] = useState(initialData?.schedule?.start ?? 0)
+  const [duration, setDuration] = useState(initialData?.schedule?.duration ?? 1)
   const [tagIds, setTagIds] = useState(initialData?.tags?.map(t => t.id) || [])
   const [kvPairs, setKvPairs] = useState(
     Object.entries(initialData?.metadata || {}).map(([k, v]) => ({ k, v: String(v) })),
@@ -126,6 +129,7 @@ export default function AddNodeModal({
     }
     return {
       name: name.trim(),
+      schedule: scheduled ? { start: Number(relativeStart), duration: Number(duration) } : null,
       type_id: parseInt(typeId),
       graph_id: graphId,
       description: description.trim() || null,
@@ -137,6 +141,9 @@ export default function AddNodeModal({
 
   const doSave = async (keepOpen) => {
     if (!name.trim() || !typeId) return
+    if (scheduled && (relativeStart === '' || duration === '' || !Number.isFinite(Number(relativeStart)) || !Number.isFinite(Number(duration)) || Math.abs(Number(relativeStart)) > 1000000 || Number(duration) < 0 || Number(duration) > 1000000)) {
+      setError('Enter a valid start offset and a non-negative duration.'); return
+    }
     setSaving(true)
     setError(null)
     try {
@@ -160,6 +167,9 @@ export default function AddNodeModal({
         setName('')
         setDescription('')
         setDate('')
+        setScheduled(false)
+        setRelativeStart(0)
+        setDuration(1)
         setTagIds([])
         setKvPairs([])
         setPendingRels([])
@@ -186,7 +196,7 @@ export default function AddNodeModal({
     }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [name, typeId, saving, isEditing]) // eslint-disable-line react-hooks/exhaustive-deps
+  }) // Use the current form values for keyboard submission.
 
   const otherNodes = (nodes || []).filter(n => !isEditing || String(n.id) !== String(initialData?.id))
   const modalStyle = pos
@@ -336,6 +346,10 @@ export default function AddNodeModal({
           )}
 
           {/* Relationships (create-only) */}
+          <fieldset className="schedule-fields"><legend><label><input type="checkbox" checked={scheduled} onChange={e => setScheduled(e.target.checked)} /> Relative schedule</label></legend>
+            {scheduled && <div className="workflow-actions"><label>Start (days from zero)<input className="form-input" type="number" step="any" required min={-1000000} max={1000000} value={relativeStart} onChange={e => setRelativeStart(e.target.value)} /></label><label>Duration (days)<input className="form-input" type="number" step="any" required min={0} max={1000000} value={duration} onChange={e => setDuration(e.target.value)} /></label></div>}
+            <p className="workflow-muted">Use negative offsets for earlier events, or duration 0 for a milestone.</p>
+          </fieldset>
           {!isEditing && (
             <div className="form-group">
               <label className="form-label">Relationships</label>

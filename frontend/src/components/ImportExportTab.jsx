@@ -28,8 +28,8 @@ export default function ImportExportTab({
 
   const handleExport = useCallback(async (format) => {
     try {
-      const relTypes = await api.getRelTypes(activeGraphId)
-      const data = buildExportData(graphData, nodeTypes, allTags, relTypes, storyTitle)
+      const [relTypes, layers] = await Promise.all([api.getRelTypes(activeGraphId), api.getLayers(activeGraphId)])
+      const data = buildExportData(graphData, nodeTypes, allTags, relTypes, storyTitle, layers)
       const filename = `${storyTitle || 'story'} - ${new Date().toISOString().slice(0, 10)}`
       if (format === 'json') exportAsJson(data, filename)
       else exportAsXlsx(data, filename)

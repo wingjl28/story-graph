@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { Icon } from '@iconify/react'
+import { matchesSearch, belongsToLayer } from '../utils/workflows'
 
 function Section({ title, badge, collapsed, onToggle, headerRight, children }) {
   return (
@@ -16,6 +17,7 @@ function Section({ title, badge, collapsed, onToggle, headerRight, children }) {
 }
 
 export default function Sidebar({
+  searchQuery, onSearchChange, layers, hiddenLayers, soloLayers, onToggleLayer, onManageLayers, onFeedback, onAssistant,
   nodeTypes,
   graphData,
   open,
@@ -88,11 +90,11 @@ export default function Sidebar({
   const edges = graphData.edges.map((e) => e.data)
 
   const sortedNodes = useMemo(() => {
-    const arr = [...nodes]
+    const arr = nodes.filter(n => matchesSearch(n, searchQuery))
     if (sort.nodes === 'alpha') arr.sort((a, b) => a.label.localeCompare(b.label))
     else arr.sort((a, b) => a.type.localeCompare(b.type) || a.label.localeCompare(b.label))
     return arr
-  }, [nodes, sort.nodes])
+  }, [nodes, sort.nodes, searchQuery])
 
   const uniqueRelLabels = useMemo(() => {
     const map = new Map()
@@ -213,6 +215,19 @@ export default function Sidebar({
       </div>
 
       <div className="sidebar-sections">
+        <div className="sidebar-search">
+          <label htmlFor="node-search">Search nodes</label>
+          <div className="workflow-actions"><input id="node-search" type="search" className="form-input" value={searchQuery} onChange={e => onSearchChange(e.target.value)} placeholder="Name, type, tags, details…" /><button className="btn btn-ghost btn-sm" onClick={() => onSearchChange('')} disabled={!searchQuery}>Clear</button></div>
+          <small aria-live="polite">{nodes.filter(n => !allHiddenNodeIds.has(String(n.id))).length} of {nodes.length} nodes displayed{searchQuery.trim() && ` · ${sortedNodes.length} search matches`}</small>
+        </div>
+        <Section title="Layers" badge={layers.length} collapsed={collapsed.layers} onToggle={() => toggleSection('layers')} headerRight={<button className="btn btn-ghost btn-sm" disabled={!activeGraph} onClick={onManageLayers}>Manage</button>}>
+          {!layers.length && <p className="workflow-muted">Create layers to mask groups of nodes by type or manual assignment.</p>}
+          {layers.map(layer => <div className="layer-row" key={layer.id}>
+            <label><input type="checkbox" checked={!hiddenLayers.has(layer.id)} onChange={() => onToggleLayer(layer.id)} /> <span className="type-dot" style={{ background: layer.color }} /> {layer.name} <small>({nodes.filter(n => belongsToLayer(n, layer)).length})</small></label>
+            <button className={`btn btn-sm ${soloLayers.has(layer.id) ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={soloLayers.has(layer.id)} onClick={() => onToggleLayer(layer.id, true)}>Solo</button>
+          </div>)}
+        </Section>
+        <div className="workflow-actions sidebar-workflows"><button className="btn btn-secondary btn-sm" disabled={!activeGraph} onClick={onFeedback}>Feedback</button><button className="btn btn-secondary btn-sm" disabled={!activeGraph} onClick={onAssistant}>AI assistant</button></div>
         {/* Filter section */}
         <Section
           title="Filter"

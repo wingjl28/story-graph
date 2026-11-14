@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import RelativeTimeline from './RelativeTimeline'
 
 function parseDateOrder(dateStr) {
   if (!dateStr) return Infinity
@@ -9,7 +10,8 @@ function parseDateOrder(dateStr) {
   return Infinity
 }
 
-export default function Timeline({ graphData, onClose, focusNodeIds }) {
+export default function Timeline({ graphData, onClose, focusNodeIds, onEditNode }) {
+  const [mode, setMode] = useState('dates')
   const [scope, setScope] = useState(
     focusNodeIds && focusNodeIds.length > 0 ? 'selected' : 'all',
   )
@@ -89,9 +91,9 @@ export default function Timeline({ graphData, onClose, focusNodeIds }) {
       <div className="timeline-panel">
         <div className="timeline-header">
           <span className="timeline-title">Timeline</span>
+          <select className="form-select timeline-mode" aria-label="Timeline mode" value={mode} onChange={e => setMode(e.target.value)}><option value="dates">Calendar events</option><option value="relative">Relative / Gantt</option></select>
           <span style={{ fontSize: 12, color: '#4a5568' }}>
-            {sortedDateNodes.length} event{sortedDateNodes.length !== 1 ? 's' : ''}
-            {datedEdges.length > 0 && ` · ${datedEdges.length} rel${datedEdges.length !== 1 ? 's' : ''}`}
+            {mode === 'relative' ? `${nodes.filter(n => n.schedule && (!visibleNodeIds || visibleNodeIds.has(String(n.id)))).length} scheduled` : <>{sortedDateNodes.length} event{sortedDateNodes.length !== 1 ? 's' : ''}{datedEdges.length > 0 && ` · ${datedEdges.length} rel${datedEdges.length !== 1 ? 's' : ''}`}</>}
           </span>
           {hasSelection && (
             <div className="timeline-scope">
@@ -109,10 +111,10 @@ export default function Timeline({ graphData, onClose, focusNodeIds }) {
               </button>
             </div>
           )}
-          <button className="panel-close" onClick={onClose}>×</button>
+          <button className="panel-close" aria-label="Close timeline" onClick={onClose}>×</button>
         </div>
 
-        {noResults ? (
+        {mode === 'relative' ? <RelativeTimeline nodes={nodes.filter(n => !visibleNodeIds || visibleNodeIds.has(String(n.id)))} onEditNode={onEditNode} /> : noResults ? (
           <div className="timeline-empty">
             <div style={{ fontSize: 32, marginBottom: 12 }}>📅</div>
             <div>No dated events yet.</div>

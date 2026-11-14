@@ -14,6 +14,9 @@ import QuickTagMenu from './components/QuickTagMenu'
 import QuickRelBar from './components/QuickRelBar'
 import LoginGate from './components/LoginGate'
 import ShareDialog from './components/ShareDialog'
+import LayerManager from './components/LayerManager'
+import { FeedbackPanel, AssistantPanel } from './components/WorkflowPanels'
+import { matchesSearch, maskedByLayers } from './utils/workflows'
 import { api, setAuthToken, setOnAuthError } from './api'
 import { AUTH_ENABLED } from './auth/authConfig.js'
 import { wildcardMatch } from './utils'
@@ -59,6 +62,12 @@ export default function App() {
   const [hiddenNodeIds, setHiddenNodeIds] = useState(new Set())
 
   const [filters, setFilters] = useState([])
+  const [searchQuery, setSearchQuery] = useState('')
+  const [layers, setLayers] = useState([])
+  const [hiddenLayers, setHiddenLayers] = useState(new Set())
+  const [soloLayers, setSoloLayers] = useState(new Set())
+  const [showLayers, setShowLayers] = useState(false)
+  const [workflowPanel, setWorkflowPanel] = useState(null)
   const [filterTypes, setFilterTypes] = useState(new Set())
   const [filterTagNames, setFilterTagNames] = useState(new Set())
   const [filterIncludeConnected, setFilterIncludeConnected] = useState(false)
@@ -76,6 +85,23 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [storyGraphs, setStoryGraphs] = useState([])
   const [activeGraphId, setActiveGraphId] = useState(1)
+  const reloadLayers = useCallback(async () => {
+    setLayers(await api.getLayers(activeGraphId))
+  }, [activeGraphId])
+  useEffect(() => {
+    if (!storyGraphs.some(g => g.id === activeGraphId) || (AUTH_ENABLED && !authUser)) return
+    let cancelled = false
+    api.getLayers(activeGraphId).then(rows => { if (!cancelled) setLayers(rows) }).catch(e => { if (!cancelled) setError(e.message) })
+    return () => { cancelled = true }
+  }, [activeGraphId, storyGraphs, authUser])
+  useEffect(() => {
+    setSearchQuery(''); setLayers([]); setHiddenLayers(new Set()); setSoloLayers(new Set()); setShowLayers(false); setWorkflowPanel(null)
+  }, [activeGraphId])
+  const toggleLayer = (id, solo = false) => {
+    const update = prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next }
+    if (solo) { setSoloLayers(update); setHiddenLayers(prev => new Set([...prev].filter(x => x !== id))) }
+    else { setHiddenLayers(update); setSoloLayers(prev => new Set([...prev].filter(x => x !== id))) }
+  }
   const [showNewGraph, setShowNewGraph] = useState(false)
   const [taggingNode, setTaggingNode] = useState(null)
 
@@ -172,6 +198,7 @@ export default function App() {
       // Tag filter: only show nodes that have at least one filtered tag
       if (filterTagNames.size > 0 && !n.tags?.some(t => filterTagNames.has(t.name))) { ids.add(nid); return }
       // Text filters
+      if (!matchesSearch(n, searchQuery)) { ids.add(nid); return }
       for (const f of activeNodeFilters) {
         if (!wildcardMatch(f.text, n.label)) { ids.add(nid); break }
       }
@@ -180,7 +207,7 @@ export default function App() {
     // "Include connected" — if any positive filter is active and the toggle
     // is on, un-hide nodes that are direct neighbors of any visible node.
     const hasActiveFilter =
-      filterTypes.size > 0 || filterTagNames.size > 0 || activeNodeFilters.length > 0
+      filterTypes.size > 0 || filterTagNames.size > 0 || activeNodeFilters.length > 0 || searchQuery.trim()
     if (filterIncludeConnected && hasActiveFilter && ids.size > 0) {
       const allIds = graphData.nodes.map(({ data: n }) => String(n.id))
       const visibleIds = new Set(allIds.filter(id => !ids.has(id)))
@@ -193,7 +220,7 @@ export default function App() {
       neighbors.forEach(id => ids.delete(id))
     }
     return ids
-  }, [graphData.nodes, graphData.edges, filters, hiddenTypes, hiddenTagNames, soloTypes, soloRelLabels, soloNodeIds, soloTagNames, hiddenRelLabels, filterTypes, filterTagNames, filterIncludeConnected])
+  }, [graphData.nodes, graphData.edges, filters, hiddenTypes, hiddenTagNames, soloTypes, soloRelLabels, soloNodeIds, soloTagNames, hiddenRelLabels, filterTypes, filterTagNames, filterIncludeConnected, searchQuery])
 
   // Edges hidden by the active filters (rel text filter + solo state)
   const filterHiddenEdgeIds = useMemo(() => {
@@ -210,8 +237,8 @@ export default function App() {
 
   // Combined: manual hides + filter hides
   const allHiddenNodeIds = useMemo(
-    () => (filterHiddenNodeIds.size === 0 ? hiddenNodeIds : new Set([...hiddenNodeIds, ...filterHiddenNodeIds])),
-    [hiddenNodeIds, filterHiddenNodeIds],
+    () => new Set([...hiddenNodeIds, ...filterHiddenNodeIds, ...graphData.nodes.filter(({ data }) => maskedByLayers(data, layers, hiddenLayers, soloLayers)).map(({ data }) => String(data.id))]),
+    [hiddenNodeIds, filterHiddenNodeIds, graphData.nodes, layers, hiddenLayers, soloLayers],
   )
 
   const allHiddenEdgeIds = useMemo(() => {
@@ -361,6 +388,9 @@ export default function App() {
 
   // ── Filter / Hide ─────────────────────────────────────────
   const unhideAll = useCallback(() => {
+    setSearchQuery('')
+    setHiddenLayers(new Set())
+    setSoloLayers(new Set())
     setHiddenNodeIds(new Set())
     setHiddenRelLabels(new Set())
     setFilters([])
@@ -669,6 +699,15 @@ export default function App() {
       )}
 
       <Sidebar
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        layers={layers}
+        hiddenLayers={hiddenLayers}
+        soloLayers={soloLayers}
+        onToggleLayer={toggleLayer}
+        onManageLayers={() => setShowLayers(true)}
+        onFeedback={() => setWorkflowPanel('feedback')}
+        onAssistant={() => setWorkflowPanel('assistant')}
         nodeTypes={nodeTypes}
         graphData={graphData}
         selectedNodeId={selected?.type === 'node' ? selected.id : null}
@@ -808,6 +847,11 @@ export default function App() {
         )}
 
       </main>
+      {storyGraphs.some(g => g.id === activeGraphId) && <>
+        <FeedbackPanel key={`feedback-${activeGraphId}`} graphId={activeGraphId} open={workflowPanel === 'feedback'} onMinimize={() => setWorkflowPanel(null)} />
+        <AssistantPanel key={`assistant-${activeGraphId}`} graphId={activeGraphId} selectedIds={multiSelectedNodeIds.length ? multiSelectedNodeIds : selected?.type === 'node' ? [selected.id] : []} open={workflowPanel === 'assistant'} onMinimize={() => setWorkflowPanel(null)} />
+      </>}
+      {showLayers && <LayerManager graphId={activeGraphId} layers={layers} nodeTypes={nodeTypes} nodes={graphData.nodes.map(n => n.data)} onChanged={async () => { await reloadLayers(); setHiddenLayers(new Set()); setSoloLayers(new Set()) }} onClose={() => setShowLayers(false)} />}
 
       {multiSelectedNodeIds.length > 1 && (
         <MultiSelectPanel
@@ -888,7 +932,7 @@ export default function App() {
           graphData={graphData}
           allTags={allTags}
           storyTitle={storyGraphs?.find(g => g.id === activeGraphId)?.title}
-          onImportComplete={async () => { await loadGraph(); await loadNodeTypes(); await loadTags() }}
+          onImportComplete={async () => { await loadGraph(); await loadNodeTypes(); await loadTags(); await reloadLayers() }}
         />
       )}
 
@@ -950,7 +994,8 @@ export default function App() {
 
       {showTimeline && (
         <Timeline
-          graphData={graphData}
+          graphData={{ nodes: graphData.nodes.filter(n => !allHiddenNodeIds.has(String(n.data.id))), edges: graphData.edges.filter(e => !allHiddenNodeIds.has(String(e.data.source)) && !allHiddenNodeIds.has(String(e.data.target)) && !allHiddenEdgeIds.has(String(e.data.id))) }}
+          onEditNode={node => { setShowTimeline(false); setEditingNode(node) }}
           onClose={() => setShowTimeline(false)}
           focusNodeIds={
             multiSelectedNodeIds.length > 0

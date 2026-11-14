@@ -45,6 +45,7 @@ def _orm_to_node(session: Session, node: NodeORM, nt: NodeTypeORM) -> dict:
         "description": node.description,
         "metadata": node.meta,  # ORM attr is meta; JSON key is metadata
         "date": node.date,
+        "schedule": node.schedule,
         "created_at": node.created_at,
         "tags": _get_node_tags(session, node.id),
     }
@@ -157,6 +158,7 @@ def create_node(
             description=data.description,
             meta=data.metadata,
             date=data.date,
+            schedule=data.schedule.model_dump() if data.schedule else None,
         )
         session.add(node)
         session.flush()  # get node.id
